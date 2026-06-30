@@ -1,80 +1,410 @@
-# KPI
+# KoBoToolbox Full-Stack Local Deployment & Developer Setup Guide
 
-[![Python Build Status](https://github.com/kobotoolbox/kpi/actions/workflows/pytest.yml/badge.svg?branch=main)](https://github.com/kobotoolbox/kpi/actions?query=workflow%3Apytest+branch%3Amain)
-[![Python Coverage Status](https://coveralls.io/repos/github/kobotoolbox/kpi/badge.svg?branch=main)](https://coveralls.io/github/kobotoolbox/kpi?branch=main)
-[![JavaScript Build Status](https://github.com/kobotoolbox/kpi/actions/workflows/npm-test.yml/badge.svg?branch=main)](https://github.com/kobotoolbox/kpi/actions?query=workflow%3Anpm-test+branch%3Amain)
-[![DPG Badge](https://img.shields.io/badge/Verified-DPG-3333AB?logo=data:image/svg%2bxml;base64,PHN2ZyB3aWR0aD0iMzEiIGhlaWdodD0iMzMiIHZpZXdCb3g9IjAgMCAzMSAzMyIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE0LjIwMDggMjEuMzY3OEwxMC4xNzM2IDE4LjAxMjRMMTEuNTIxOSAxNi40MDAzTDEzLjk5MjggMTguNDU5TDE5LjYyNjkgMTIuMjExMUwyMS4xOTA5IDEzLjYxNkwxNC4yMDA4IDIxLjM2NzhaTTI0LjYyNDEgOS4zNTEyN0wyNC44MDcxIDMuMDcyOTdMMTguODgxIDUuMTg2NjJMMTUuMzMxNCAtMi4zMzA4MmUtMDVMMTEuNzgyMSA1LjE4NjYyTDUuODU2MDEgMy4wNzI5N0w2LjAzOTA2IDkuMzUxMjdMMCAxMS4xMTc3TDMuODQ1MjEgMTYuMDg5NUwwIDIxLjA2MTJMNi4wMzkwNiAyMi44Mjc3TDUuODU2MDEgMjkuMTA2TDExLjc4MjEgMjYuOTkyM0wxNS4zMzE0IDMyLjE3OUwxOC44ODEgMjYuOTkyM0wyNC44MDcxIDI5LjEwNkwyNC42MjQxIDIyLjgyNzdMMzAuNjYzMSAyMS4wNjEyTDI2LjgxNzYgMTYuMDg5NUwzMC42NjMxIDExLjExNzdMMjQuNjI0MSA5LjM1MTI3WiIgZmlsbD0id2hpdGUiLz4KPC9zdmc+Cg==)](https://digitalpublicgoods.net/r/kobotoolbox)
+This repository contains an editable local deployment pipeline for KoBoToolbox (Frontend UI and Backend logic via `kpi`) configured on an Ubuntu/WSL environment.
 
-For production always use a specific release branch, `main` branch may include breaking changes. Run `git branch -rl 'origin/release/*'` to list release branches and then switch to a release branch of your choice.
+This guide documents the complete setup process—from the initial installation, resolving Docker port conflicts, configuring developer mode, enabling live code synchronization, monitoring the PostgreSQL database using pgAdmin 4, and finally pushing the project to a personal GitHub repository.
 
-We're open for [contributions](./CONTRIBUTING.md)!
+---
 
-## API Deprecation & Removal Notices
+# 🛠️ 1. System Prerequisites & Port Mitigation
 
-Please refer to the following documents for important information about deprecated or removed API endpoints:
+KoBoToolbox uses Docker containers that include their own instances of **PostgreSQL** and **Redis**.
 
-[DEPRECATION.md](./DEPRECATION.md) — Lists all API endpoints that are deprecated.
+If PostgreSQL or Redis are already running on Ubuntu/WSL or Windows, Docker cannot bind to the required ports (`5432` and `6379`), causing startup failures such as:
 
-[REMOVALS.md](./REMOVALS.md) — Documents API endpoints that have already been removed.
+```
+Port is already allocated
+bind: address already in use
+```
 
-We recommend reviewing these files regularly to ensure your integrations remain compatible with future versions of the API.
+## Stop PostgreSQL and Redis inside Ubuntu/WSL
 
-## Important notice when upgrading from any release older than [`2.024.19`](https://github.com/kobotoolbox/kpi/releases/tag/2.024.19)
+```bash
+sudo service postgresql stop
+sudo service redis-server stop
+```
 
-Prior to release [`2.024.19`](https://github.com/kobotoolbox/kpi/releases/tag/2.024.19), this project (KPI) and [KoboCAT](https://github.com/kobotoolbox/kobocat) were two separated projects.
-KoboCAT is now part of KPI code base and its repository has been archived.
+## Prevent Ubuntu services from starting automatically (Optional)
 
-KoboCAT deprecation notices will be maintained in this repository.
-[More details here](./kobo/apps/openrosa/README.md)
+```bash
+sudo systemctl disable postgresql
+sudo systemctl disable redis-server
+```
 
-## Important notice when upgrading from any release older than [`2.020.18`](https://github.com/kobotoolbox/kpi/releases/tag/2.020.18)
+## Windows Host Service Trap
 
-Prior to release [`2.020.18`](https://github.com/kobotoolbox/kpi/releases/tag/2.020.18), this project (KPI) and [KoboCAT](https://github.com/kobotoolbox/kobocat) both shared a common Postgres database. They now each have their own. **If you are upgrading an existing single-database installation, you must follow [these instructions](https://community.kobotoolbox.org/t/upgrading-to-separate-databases-for-kpi-and-kobocat/7202)** to migrate the KPI tables to a new database and adjust your configuration appropriately.
+If PostgreSQL or Redis are installed directly on Windows:
 
-If you do not want to upgrade at this time, please use the [`shared-database-obsolete`](https://github.com/kobotoolbox/kpi/tree/shared-database-obsolete) branch instead.
+1. Press **Win + R**
+2. Type:
 
-## Python Dependencies
+```text
+services.msc
+```
 
-Python dependencies are managed with `pip-compile` and `pip-sync` from the [`pip-tools`](https://github.com/jazzband/pip-tools/) package. The dependencies are listed in [`dependencies/pip/`](./dependencies/pip/), with core requirements in [`dependencies/pip/requirements.in`](./dependencies/pip/requirements.in). You may use `pip` directly with one of the compiled `dependencies/pip/*.txt` files, but consider using instead the `pip-sync`. **Do not** add new dependencies directly to the *compiled* `dependencies/pip/*.txt` files; instead, update the relevant the *source* `dependencies/pip/*.in` file(s), and execute `./pip-compile.sh` after any changes. You can pass arguments to `pip-compile.sh` with e.g. `./pip-compile.sh --upgrade-package=xlwt`.
+3. Stop:
 
-## Translations
+- PostgreSQL
+- Redis
 
-See [locale's README](./locale/README.md) for details. TL;DR: if CI errors, run `./scripts/generate_locale.sh` locally.
+This ensures Docker containers can exclusively bind to ports:
 
-## Searching
+- **5432** (PostgreSQL)
+- **6379** (Redis)
 
-Results from the `tags` and `api/v2/assets` endpoints can be filtered by a
-Boolean query specified in the `q` parameter. For example:
-`api/v2/assets?q=owner__username:meg AND name__icontains:quixotic` would return
-assets whose owner has the username "meg" (case sensitive) and whose name
-contains "quixotic" anywhere (case insensitive). For more details about the
-syntax, see the documentation at the top of
-[kpi/utils/query_parser/query_parser.py](./kpi/utils/query_parser/query_parser.py).
+---
 
-## Admin reports
+# 📥 2. Repository Infrastructure
 
-There are several types of data reports available to superusers.
-* Full list of users including their details provided during signup, number of deployed projects (XForm count), number of submissions, date joined, and last login: `<kpi base url>/superuser_stats/user_report/`. File being created is a CSV, so don't download immediately to wait for server to be finished writing to the file (it will download even if incomplete).
-* Monthly aggregate figures for number of forms, deployed projects, and submissions (from kobocat): `<kc server domain>/<superuser username>/superuser_stats/`
+Your home directory should contain **two sibling repositories**.
 
-## Django Admin Interface
+Move to your home directory:
 
-As this is a Django project, you may find the admin panel at `<kpi base url>/admin` useful, e.g. to configure user accounts or log in as other users without knowing their passwords. You must use a superuser account to access the admin panel.
+```bash
+cd ~
+```
 
-## Icons
+Clone the installer:
 
-All project icons are kept in `jsapp/svg-icons/`. Adding new icon requires adding new `svg` file here and regenerating icons with `npm run generate-icons`. Filenames are used for icon font classnames, e.g. `.k-icon-arrow-last` for `arrow-last.svg` (please use kebab-case). You can see all available icons in Storybook by running `npm run storybook`.
+```bash
+git clone https://github.com/kobotoolbox/kobo-install.git
+```
 
-## Supported Browsers
+Clone the editable source repository:
 
-See [browsers list config](./.browserslistrc)
+```bash
+git clone https://github.com/kobotoolbox/kpi.git
+```
 
-### API Documentation
+Final structure:
 
-The OpenAPI documentation is available at:
+```
+~
+├── kobo-install
+└── kpi
+```
 
-- **Swagger UI**: [`/api/v2/docs/`](https://kf.kobotoolbox.org/api/v2/docs/)
-- **Raw schema**: [`/api/v2/schema/`](https://kf.kobotoolbox.org/api/v2/schema/)
+---
 
-For details about how the API documentation is implemented in each Django app,
-see [`./docs/README`](./docs/README).
+# ⚙️ 3. Interactive Installation Wizard Configuration
+
+Navigate to the installer:
+
+```bash
+cd ~/kobo-install
+```
+
+Run:
+
+```bash
+python3 run.py
+```
+
+When prompted, use the following configuration.
+
+| Prompt | Value |
+|---------|-------|
+| Install location | Press **Enter** (default) |
+| Show advanced options | **Yes** |
+| Installation type | **On your workstation** |
+| Superuser username | `admin` |
+| Superuser password | `password` |
+| Developer mode | **Yes** |
+| KPI files location | `../kpi` |
+| npm execution | **Run inside container** |
+| PostgreSQL username | `admin` |
+| PostgreSQL password | `password` |
+| Expose backend ports | **Yes** |
+
+### Why `../kpi` is Important
+
+Using:
+
+```text
+../kpi
+```
+
+links Docker directly to your editable repository.
+
+Benefits:
+
+- Live file synchronization
+- No image rebuilds after every code change
+- VS Code edits appear immediately inside the running containers
+
+---
+
+# 🔄 4. Environment Lifecycle Management
+
+## ⚠️ Important
+
+After the installation completes, **do not** repeatedly execute:
+
+```bash
+python3 run.py
+```
+
+Running the installer again may regenerate configuration files and allow host PostgreSQL or Redis services to reclaim ports.
+
+Instead, always use lifecycle commands.
+
+---
+
+## Start the Environment
+
+```bash
+python3 run.py --start
+```
+
+Access KoBoToolbox at:
+
+```
+http://kf.kobo.local
+```
+
+---
+
+## Stop the Environment
+
+```bash
+python3 run.py --stop
+```
+
+---
+
+## Restart Only the KPI Container
+
+If frontend changes stop updating:
+
+```bash
+./run.py -cf restart kpi
+```
+
+This clears stale Node/React build caches without restarting the entire stack.
+
+---
+
+# 💻 5. Development Workspace Structure
+
+The `kpi` repository contains both the backend and frontend.
+
+## Backend (Django)
+
+Examples:
+
+```
+kobo/
+hub/
+```
+
+Responsible for:
+
+- Models
+- APIs
+- Authentication
+- Business logic
+- Database interactions
+
+---
+
+## Frontend (React)
+
+Located inside:
+
+```
+jsapp/
+```
+
+Contains:
+
+- React components
+- Redux logic
+- UI layouts
+- Forms
+- Styling
+
+---
+
+## Common Frontend Directories
+
+### React Components
+
+```
+jsapp/js/components/
+```
+
+Examples:
+
+- Dashboard
+- Forms
+- Buttons
+- Layout components
+
+---
+
+### Styling
+
+```
+jsapp/scss/
+```
+
+Contains:
+
+- SCSS themes
+- Variables
+- Responsive layouts
+- UI styling
+
+---
+
+# 🖥️ 6. Opening the Project in Windows
+
+Navigate to the repository:
+
+```bash
+cd ~/kpi
+```
+
+Open in Windows File Explorer:
+
+```bash
+explorer.exe .
+```
+
+Open in VS Code (WSL):
+
+```bash
+code .
+```
+
+Any file saved in VS Code is automatically synchronized into the Docker containers because developer mode maps the source directory directly.
+
+---
+
+# 🗄️ 7. Live Database Monitoring with pgAdmin 4
+
+Because **Expose backend ports** was enabled during installation, PostgreSQL is accessible from Windows.
+
+Launch **pgAdmin 4**.
+
+Create a new server.
+
+Use the following connection details.
+
+| Setting | Value |
+|---------|-------|
+| Host | `127.0.0.1` |
+| Port | `5432` |
+| Database | `koboform` |
+| Username | `admin` |
+| Password | `password` |
+
+Click **Save**.
+
+---
+
+## Browse Database Tables
+
+Navigate through:
+
+```
+Databases
+└── koboform
+    └── Schemas
+        └── public
+            └── Tables
+```
+
+Useful tables include:
+
+| Table | Purpose |
+|--------|----------|
+| `auth_user` | Registered users |
+| `hub_asset` | Forms and projects |
+| `django_migrations` | Migration history |
+| `auth_group` | Permission groups |
+
+To inspect data:
+
+Right-click a table →
+
+```
+View/Edit Data
+```
+
+↓
+
+```
+All Rows
+```
+
+---
+
+# 🔁 8. Live Development Workflow
+
+Modify code inside:
+
+```
+~/kpi
+```
+
+Changes are automatically reflected because Docker mounts your local repository into the running containers.
+
+Typical workflow:
+
+1. Edit code
+2. Save
+3. Browser reload
+4. Observe changes immediately
+
+If updates stop appearing:
+
+```bash
+./run.py -cf restart kpi
+```
+
+---
+
+
+# 📁 Final Project Structure
+
+```
+~
+├── kobo-install
+│   ├── run.py
+│   ├── docker-compose.yml
+│   └── ...
+│
+└── kpi
+    ├── jsapp
+    ├── hub
+    ├── kobo
+    ├── manage.py
+    └── ...
+```
+
+
+# 🌐 Local URLs
+
+| Service | URL |
+|----------|-----|
+| KoBoToolbox | http://kf.kobo.local |
+| PostgreSQL | 127.0.0.1:5432 |
+| Redis | 127.0.0.1:6379 |
+
+---
+
+# 📝 Notes
+
+- Always edit code inside the `kpi` repository.
+- Keep `kobo-install` and `kpi` as sibling directories.
+- Use `python3 run.py --start` and `python3 run.py --stop` for normal operation.
+- Avoid rerunning the installer after the initial setup unless you intentionally want to reconfigure the environment.
+- Use pgAdmin 4 to inspect and monitor PostgreSQL tables in real time.
+- Push your changes to your personal GitHub repository while keeping the original KoBoToolbox repository configured as the `upstream` remote.
+
+---
+
+## 📄 License
+
+This documentation is intended for educational and development purposes while working with the KoBoToolbox open-source platform. Refer to the official KoBoToolbox repositories for licensing information and upstream project updates.
